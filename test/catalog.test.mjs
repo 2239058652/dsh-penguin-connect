@@ -3,7 +3,7 @@
  *
  * 覆盖 `lib/catalog.mjs` 的契约：
  * - 远端 `/models` 的过滤规则（语音/检索/抓取/图片/embedding 不进对话目录）；
- * - 显示名生成与保守规格（Gemini 1048576 / DeepSeek 262144，output 65536，reasoning true）；
+ * - 显示名生成与厂商规格（Gemini 1048576 / DeepSeek flash 1048576、v4-pro 393216，output 65536，reasoning true）；
  * - 缺字段降级（缺 id、缺 owned_by、data 不是数组一律不抛）；
  * - TTL 缓存、失败保留上次成功值、从没成功过回退内置兜底清单；
  * - 目录刷新后的选择器侧组成：`snapshot().models` 经 `filterListedModels`
@@ -169,7 +169,7 @@ test('remoteToPiModels：按厂商公开规格 + reasoning', () => {
   for (const model of models) {
     assert.equal(model.output, 65_536)
     assert.equal(model.reasoning, true)
-    assert.equal(model.context, model.id.startsWith('gemini-') ? 1_048_576 : 262_144)
+    assert.equal(model.context, model.id === 'deepseek-v4-pro' ? 393_216 : 1_048_576)
   }
   // 未知厂商回落到保守默认值
   assert.equal(modelSpecFor('acme-chat-1').context, CATALOG_MODEL_SPEC.context)
