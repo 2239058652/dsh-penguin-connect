@@ -35,11 +35,11 @@ hub 从 `dsh-penguin-connect/client` 取 `PenguinCard` 与 `PENGUIN_ICON_DATA_UR
 - 有 key 时在**插件启动**、**卡片保存 key 后**各拉一次 `GET /api/v1/models`；卡片「刷新目录」
   （`POST /api/penguin/models`）强制跳过缓存。
 - 结果缓存 5 分钟（`CATALOG_TTL_MS`）；同一份目录重复拉取只更新 `fetchedAt`，不抬 `version`。
-- 过滤非对话项：id 以 `-asr` / `-tts` / `-fetch` / `-search` / `-image` 结尾或含 `embedding`。
+- 过滤非对话项：id 以 `-asr` / `-tts` / `-fetch` / `-search` / `-image` 结尾、含 `embedding`，或为生图模型 `nano-banana`。
   实测 21 个 id 过滤后约 10 个对话模型（DeepSeek 系 + Gemini 3.1–4 系）。
 - 显示名按 id 生成（`gemini-3.5-flash` → `Gemini 3.5 Flash`，`deepseek-v4-pro` → `DeepSeek V4 Pro`）。
-- **规格统一保守**：远端接口不返回 context/output，所有远端模型都取 `262144 / 65536`（`reasoning: true`、
-  输入支持图片）；不按厂商猜 1M 窗口，避免把超长请求直接推给上游。
+- **规格按厂商公开值**：远端接口不返回 context/output，`modelSpecFor()` 按 id 前缀填 —— Gemini 3.x
+  `1048576 / 65536`，DeepSeek `262144 / 65536`，未知厂商保守 `262144 / 65536`（`reasoning: true`、输入支持图片）。
 - 拉取失败 / 没 key / 过滤后为空 → **保留上一次成功的目录**；从没成功过才回退 `lib/models.mjs` 的兜底
   2 个 DeepSeek。状态路由据此给出 `catalogSource: 'remote' | 'fallback'` 与 `catalogFetchedAt`。
 
@@ -55,8 +55,8 @@ hub 从 `dsh-penguin-connect/client` 取 `PenguinCard` 与 `PENGUIN_ICON_DATA_UR
 
 ## 已知限制
 
-- 模型规格（上下文/输出上限）是保守估计：relay 的 `/models` 不返回窗口大小；远端模型（含 Gemini）
-  统一按 262144 / 65536 估算，实际输出还被 `DEFAULT_MAX_TOKENS`（32768）再压一次。
+- 模型规格（上下文/输出上限）按厂商公开值填（Gemini 3.x 1048576 / DeepSeek 262144），实际输出仍被
+  `DEFAULT_MAX_TOKENS`（32768）再压一次。
 - 单次请求成本记 0：中转站没有可读的按 token 单价；卡片上的余额与今日花费来自网页账户接口（需保存 cookie）。
 - 模型目录是动态的（远端 21 个 id → 约 10 个对话模型，含 Gemini 3.1–4 系）；目录不可用时兜底 2 个 DeepSeek。
 - **Gemini 系在小预算下 `finish_reason=length`**：实测 `gemini-3.5-flash` 用 `max_tokens=64` 时 SSE 正常，

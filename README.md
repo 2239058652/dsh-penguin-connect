@@ -74,7 +74,7 @@ HTTP 403 {"code":"vip_required","message":"Please use MMSP with Base URL /api/v1
 目录不再写死：有 key 时插件在启动、保存 key 后各拉一次 `GET /api/v1/models`，之后缓存 5 分钟，
 卡片上的「刷新目录」按钮可强制跳过缓存。实测该接口返回 21 个 id（OpenAI 风格，**不含任何上下文/
 输出长度字段**），其中语音识别/合成、检索、抓取、图片生成、embedding 这类非对话项按 id 后缀过滤掉
-（`-asr` / `-tts` / `-fetch` / `-search` / `-image` / `embedding`），剩下的约 10 个对话模型进入选择器：
+（`-asr` / `-tts` / `-fetch` / `-search` / `-image` / `embedding`，生图模型 `nano-banana` 按名字额外过滤），剩下的约 10 个对话模型进入选择器：
 DeepSeek 系（`deepseek-flash`、`deepseek-v4-pro` …）与 Gemini 3.1–4 系（`gemini-3.1-flash-lite`、
 `gemini-3.1-pro-preview`、`gemini-3.5-flash`、`gemini-3.6-flash`、`gemini-3.8-flash`、
 `gemini-4-argon`、`gemini-4-hydrogen` …）。显示名由 id 生成（`gemini-3.5-flash` → `Gemini 3.5 Flash`）。
@@ -107,11 +107,12 @@ DSH home 取环境变量 `DSH_HOME`（与兄弟插件同一约定），未设置
 
 ## 已知限制
 
-- 模型规格（上下文/输出上限）是保守估计：relay 的 `/models` 不返回窗口大小，远端模型（含 Gemini
-  1M 上下文的型号）统一按 262144 上下文 / 65536 输出估算，实际输出还会被适配器压到 32768。
+- 模型规格（上下文/输出上限）：relay 的 `/models` 不返回窗口大小，按厂商公开规格填 —— Gemini 3.x 取
+  1048576 输入 / 65536 输出，DeepSeek 取 262144 / 65536，未知厂商保守取 262144 / 65536；实际单次输出
+  仍被适配器压到 32768。
 - 单次请求成本记 0：中转站没有可读的按 token 单价；卡片上的余额与今日花费来自网页账户接口（需保存 cookie）。
 - 模型目录是**动态**的：远端 21 个 id 过滤后约 10 个对话模型（DeepSeek 系 + Gemini 3.1–4 系），
-  非对话项（asr / tts / fetch / search / image / embedding）不列出；目录接口不可用时只剩兜底 2 个。
+  非对话项（asr / tts / fetch / search / image / embedding / nano-banana）不列出；目录接口不可用时只剩兜底 2 个。
 - **Gemini 系在小输出预算下会被思考 token 吃满**：实测 `gemini-3.5-flash` + `max_tokens=64` 正常返回
   SSE，但 `finish_reason` 是 `length`（思考占满预算）。默认预算 32768 不会触发，手动压小预算时请预期这个结果。
 - thinking 档位按网页端配置映射为 off/low/high/max。

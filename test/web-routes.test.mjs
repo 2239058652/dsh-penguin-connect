@@ -355,9 +355,9 @@ test('status：目录来自远端时 models 含 gemini，禁用项按当前目�
   assert.deepEqual(body.models.map(model => model.id), ['deepseek-flash', 'deepseek-v4-pro', 'gemini-3.5-flash'])
   assert.equal(body.models.find(model => model.id === 'gemini-3.5-flash').disabled, true)
   assert.equal(body.enabledCount, 2)
-  // 远端目录不返回规格：状态里是保守估算值。
+  // 远端目录不返回规格：状态里按厂商公开值填（Gemini 1M / DeepSeek 256K）。
   const gemini = body.models.find(model => model.id === 'gemini-3.5-flash')
-  assert.equal(gemini.contextWindow, 262_144)
+  assert.equal(gemini.contextWindow, 1_048_576)
   assert.equal(gemini.maxTokens, 65_536)
   assert.equal(gemini.reasoning, true)
 })

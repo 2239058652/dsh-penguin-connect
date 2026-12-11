@@ -3,7 +3,7 @@
  *
  * 覆盖 `lib/catalog.mjs` 的契约：
  * - 远端 `/models` 的过滤规则（语音/检索/抓取/图片/embedding 不进对话目录）；
- * - 显示名生成与保守规格（context 262144 / output 65536 / reasoning true）；
+ * - 显示名生成与保守规格（Gemini 1048576 / DeepSeek 262144，output 65536，reasoning true）；
  * - 缺字段降级（缺 id、缺 owned_by、data 不是数组一律不抛）；
  * - TTL 缓存、失败保留上次成功值、从没成功过回退内置兜底清单；
  * - 目录刷新后的选择器侧组成：`snapshot().models` 经 `filterListedModels`
@@ -23,6 +23,7 @@ import {
   displayNameFor,
   fetchRemoteCatalog,
   isConversationalModel,
+  modelSpecFor,
   parseCatalog,
   remoteToPiModels,
 } from '../lib/catalog.mjs'
@@ -47,6 +48,8 @@ const UPSTREAM = [
   { id: 'gemini-3.1-flash-image', owned_by: 'gemini' },
   { id: 'gemini-3.8-flash-tts', owned_by: 'gemini' },
   { id: 'gemini-3.1-flash-embedding-001', owned_by: 'gemini' },
+  { id: 'gemini-nano-banana-2.1', owned_by: 'gemini' },
+  { id: 'gemini-nano-banana-3', owned_by: 'gemini' },
   { id: 'gemini-3.1-flash-lite', owned_by: 'gemini' },
   { id: 'gemini-3.1-pro-preview', owned_by: 'gemini' },
   { id: 'gemini-3.5-flash', owned_by: 'gemini' },
@@ -60,7 +63,7 @@ const UPSTREAM = [
 /** 过滤后应当留下的对话模型。 */
 const CHAT_IDS = UPSTREAM
   .map(item => item.id)
-  .filter(id => !/(?:-asr|-tts|-fetch|-search|-image)$/.test(id) && !id.includes('embedding'))
+  .filter(id => !/(?:-asr|-tts|-fetch|-search|-image)$/.test(id) && !id.includes('embedding') && !/banana/i.test(id))
 
 /** 一条成功的 `/models` 响应。 */
 function okJson(body) {
@@ -161,15 +164,15 @@ test('parseCatalog：形状不对时返回空数组而不抛', () => {
   assert.equal(parseCatalog({ data: [{ id: 'deepseek-flash', owned_by: 7 }] })[0].ownedBy, '')
 })
 
-test('remoteToPiModels：保守规格 + reasoning', () => {
+test('remoteToPiModels：按厂商公开规格 + reasoning', () => {
   const models = remoteToPiModels(parseCatalog({ data: UPSTREAM }))
   for (const model of models) {
-    assert.equal(model.context, CATALOG_MODEL_SPEC.context)
-    assert.equal(model.output, CATALOG_MODEL_SPEC.output)
-    assert.equal(model.context, 262_144)
     assert.equal(model.output, 65_536)
     assert.equal(model.reasoning, true)
+    assert.equal(model.context, model.id.startsWith('gemini-') ? 1_048_576 : 262_144)
   }
+  // 未知厂商回落到保守默认值
+  assert.equal(modelSpecFor('acme-chat-1').context, CATALOG_MODEL_SPEC.context)
   // 没有 name 时按 id 现算
   assert.equal(remoteToPiModels([{ id: 'gemini-3.6-flash' }])[0].name, 'Gemini 3.6 Flash')
 })
