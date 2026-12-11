@@ -38,7 +38,10 @@ HTTP 403 {"code":"vip_required","message":"Please use MMSP with Base URL /api/v1
 
 1. 请求级解析（DSH `apiKeyEnv` 配置走同一个引用，默认 `PENGUINGO_API_KEY`）；
 2. 环境变量 `PENGUINGO_API_KEY`；
-3. `~/.dsh/.credentials.yaml` 的 `refs:` 段。
+3. DSH home 下 `.credentials.yaml` 的 `refs:` 段。
+
+DSH home 取环境变量 `DSH_HOME`（与兄弟插件同一约定），未设置时是 `~/.dsh`；
+卡片上显示的凭证路径与这里一致。
 
 > 注意：删掉设置里旧的 `penguingo` provider 条目时，DSH 会连带删掉该引用对应的凭证行，
 > 删完需要在 `refs:` 段把 key 写回（或用环境变量）。
@@ -62,8 +65,8 @@ HTTP 403 {"code":"vip_required","message":"Please use MMSP with Base URL /api/v1
 - **输出预算过小时上游可能直接断流**：实测 `max_tokens=512` 且思考很长时 relay 不发 `stop` 就关流，
   表现为 `MMSP stream ended without a stop event`。默认预算 32768 不会触发。
 - 上游统计口径：`cached_tokens` 可能大于 `prompt_tokens`（实测 128 > 97），token 计数原样透传。
-- 凭证路径在读写 `~/.dsh` 时按默认路径解析；设置 `DSH_HOME` 到别处的环境尚未支持。
-- Models 设置页不单独渲染本插件的 provider 行（key 走 credentials 文件/环境变量即可）。
+- Models 设置页那一行来自 DSH 0.2.x 的 settings 表单：命名空间就是 `cordis.patch.yml` 里的
+  entry id（`llm-penguin`），且只有标了 `.volatile()` 的 Config 字段会进编辑卡。
 
 ## 开发与测试
 

@@ -22,15 +22,47 @@ export const inject = ['llm']
 export const Config = Schema.object({
   apiKeyEnv: Schema.string()
     .default('PENGUINGO_API_KEY')
-    .description('凭证引用名：先读环境变量，再读 ~/.dsh/.credentials.yaml 的 refs 段'),
+    .description('凭证引用名：先读环境变量，再读 DSH home 下 .credentials.yaml 的 refs 段')
+    // DSH 0.2.x 只把标了 .volatile() 的字段放进 settings 表单；没有这样的字段，
+    // 本 entry 就不会成为 settings 命名空间，Models 页也就不会渲染这一行。
+    .volatile(),
   baseUrl: Schema.string()
     .default(DEFAULT_BASE_URL)
     .description('MMSP 服务端地址（必须包含 /api/v1）'),
 })
 
+/**
+ * 读一个 Config 字段：普通值，或 DSH 0.2.x 把 volatile 编辑提交进来的引用。
+ * @template T
+ * @param {T | { get(): T } | undefined} value
+ * @returns {T | undefined}
+ */
+function readField(value) {
+  return typeof value?.get === 'function' ? value.get() : value
+}
+
+/**
+ * 本插件在 profile 里的 entry id，也就是 DSH 0.2.x 的 settings 命名空间。
+ *
+ * Models 设置页只渲染「声明的 settingsNs 命中一个已挂载命名空间」的行，而命名空间是
+ * `cordis.patch.yml` 里这条 entry 的 id（本仓库是 `llm-penguin`），不是 provider 名。
+ * 读运行中 fiber 上由 loader 打上的 id，改 patch id 时不必同步改常量。
+ *
+ * @param {object} ctx - cordis 上下文
+ * @param {string} fallback - 取不到时回落的名字
+ * @returns {string}
+ */
+function settingsNamespace(ctx, fallback) {
+  const entry = ctx?.fiber?.entry
+  for (const candidate of [entry?.options?.id, entry?.id]) {
+    if (typeof candidate === 'string' && candidate !== '') return candidate
+  }
+  return fallback
+}
+
 export function apply(ctx, config) {
   const baseUrl = () => config?.baseUrl || DEFAULT_BASE_URL
-  const apiKeyEnv = () => config?.apiKeyEnv || 'PENGUINGO_API_KEY'
+  const apiKeyEnv = () => readField(config?.apiKeyEnv) || 'PENGUINGO_API_KEY'
   const resolveKey = async () => resolveApiKey({ apiKeyEnv: apiKeyEnv() })
 
   const { adapter } = createPenguinAdapter({
@@ -44,7 +76,7 @@ export function apply(ctx, config) {
     {
       provider: PROVIDER_ID,
       displayName: PROVIDER_DISPLAY_NAME,
-      settingsNs: 'penguin',
+      settingsNs: settingsNamespace(ctx, name),
       settingsPath: [],
       declared: false,
     },

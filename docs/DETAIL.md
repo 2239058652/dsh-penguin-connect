@@ -24,7 +24,7 @@ HTTP 403 {"code":"vip_required","message":"Please use MMSP with Base URL /api/v1
 
 1. 请求级解析（DSH 的 `apiKeyEnv` 配置走同一个引用）；
 2. 环境变量 `PENGUINGO_API_KEY`；
-3. `~/.dsh/.credentials.yaml` 的 `refs:` 段（默认就是这里）。
+3. DSH home 下 `.credentials.yaml` 的 `refs:` 段（DSH home = `DSH_HOME`，未设置时是 `~/.dsh`）。
 
 ## 使用
 

@@ -100,7 +100,7 @@ window.__ModuleLoader__.load({
       const data = status.data
       const configured = data?.credential?.configured === true
       const sourceLabel = data?.credential?.source === 'credentials-file'
-        ? '~/.dsh/.credentials.yaml'
+        ? (data?.credentialsFile ?? '~/.dsh/.credentials.yaml')
         : data?.credential?.source === 'env' ? '环境变量' : '未配置'
 
       const refreshModels = async () => {
