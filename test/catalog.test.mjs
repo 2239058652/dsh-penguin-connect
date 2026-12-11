@@ -28,7 +28,7 @@ import {
   remoteToPiModels,
 } from '../lib/catalog.mjs'
 import { filterListedModels } from '../lib/model-store.mjs'
-import { MODELS } from '../lib/models.mjs'
+import { MODELS, REASONING_EFFORTS, THINKING_LEVEL_MAP } from '../lib/models.mjs'
 
 const BASE_URL = 'https://go.penguin.ooo/api/v1'
 const KEY = 'ep_live_key'
@@ -325,4 +325,12 @@ test('选择器组成：目录含 gemini，被禁用的动态 id 被过滤（lis
   assert.ok(!filtered.some(model => model.id === 'gemini-3.5-flash'))
   assert.ok(!filtered.some(model => model.id === 'deepseek-v4-pro'))
   assert.ok(filtered.some(model => model.id === 'gemini-3.6-flash'))
+})
+test('思考档位兜底描述与 THINKING_LEVEL_MAP 对齐', () => {
+  assert.ok(REASONING_EFFORTS.efforts.length > 0)
+  const ids = REASONING_EFFORTS.efforts.map(effort => effort.id)
+  assert.equal(new Set(ids).size, ids.length)
+  // 每个档位都必须在 pi-ai 的思考档位表里有非 null 的映射，否则选择器会给出选不了的档位。
+  for (const id of ids) assert.equal(typeof THINKING_LEVEL_MAP[id], 'string')
+  assert.ok(ids.includes(REASONING_EFFORTS.defaultEffort))
 })
