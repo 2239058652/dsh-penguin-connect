@@ -1,0 +1,6 @@
+# Register the Penguin Go MMSP provider.
+# API key 来源：~/.dsh/.credentials.yaml 的 refs.PENGUINGO_API_KEY（或环境变量覆盖）。
+- insert:
+    - id: llm-penguin
+      name: dsh-penguin-connect
+      config: {}

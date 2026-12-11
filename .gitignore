@@ -1,0 +1,9 @@
+node_modules/
+coverage/
+*.log
+.DS_Store
+*.tgz
+.tmp-*
+
+# 本机探针/实跑脚本产物（会打真实上游、消耗额度，不入库）。
+.penguin-probe.json

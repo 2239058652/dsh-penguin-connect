@@ -1,0 +1,69 @@
+{
+  "name": "dsh-penguin-connect",
+  "displayName": "Penguin Go Connect",
+  "description": "把 Penguin Go（go.penguin.ooo）中转站的模型接进 DeepSeek Harness：本地 MMSP 协议适配，无需 VIP 的原生 OpenAI 协议。",
+  "version": "0.1.0",
+  "author": "2239058652",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/2239058652/dsh-penguin-connect.git"
+  },
+  "homepage": "https://github.com/2239058652/dsh-penguin-connect#readme",
+  "bugs": {
+    "url": "https://github.com/2239058652/dsh-penguin-connect/issues"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "penguin",
+    "mmsp",
+    "model-provider"
+  ],
+  "type": "module",
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "main": "index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "index.mjs",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "docs",
+    "icon.svg",
+    "locale/*.json"
+  ],
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test --test-isolation=none test/*.test.mjs",
+    "live": "node test/live.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings-plugins"
+      ],
+      "external": []
+    }
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "^1.5.1"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-llm": ">=0.1.2-rc.1 <0.3.0-0",
+    "@deepseek-ai/dsh-llm-pi-ai": ">=0.1.2-rc.1 <0.3.0-0",
+    "@deepseek-ai/schemastery": "^3.18.2"
+  }
+}

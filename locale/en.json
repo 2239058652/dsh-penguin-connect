@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Penguin Go Connect",
+    "description": "把 Penguin Go（go.penguin.ooo）中转站接入 DSH：宿主直接说 MMSP 协议，非 VIP key 也能跑 DeepSeek Flash；支持流式输出、思考档位、工具调用与图片输入。",
+    "detail": "docs/DETAIL.md"
+  }
+}
