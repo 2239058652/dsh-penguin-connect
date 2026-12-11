@@ -102,7 +102,7 @@ window.__ModuleLoader__.load({
       outline: 'none',
     }
     const textarea = { ...input, resize: 'vertical', minHeight: 54, lineHeight: 1.5 }
-    const notice = (kind) => ({
+    const noticeStyle = (kind) => ({
       fontSize: 12,
       lineHeight: 1.6,
       padding: '6px 10px',
@@ -550,7 +550,7 @@ window.__ModuleLoader__.load({
             ? `远端 ${remote.count} 个模型：${remote.models.map(model => model.id).join(', ')}`
             : `读取失败：${remote.error}`,
         ),
-        notice === null ? null : h('div', { style: notice(notice.kind) }, notice.text),
+        notice == null ? null : h('div', { style: noticeStyle(notice.kind) }, notice.text),
       )
     }
 
