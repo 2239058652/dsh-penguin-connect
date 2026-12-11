@@ -107,3 +107,10 @@ test('buildMmspBody：发出的 tools 只带白名单关键字', () => {
   for (const forbidden of FORBIDDEN) assert.equal(keys.has(forbidden), false, `tools 里残留 ${forbidden}`)
   assert.equal(body.config.tools[0].name, 'probe')
 })
+test('sanitizeToolSchema：enum 类型按值推断，数字枚举不会被误判成 string', () => {
+  assert.equal(sanitizeToolSchema({ enum: ['a', 'b'] }).type, 'string')
+  assert.equal(sanitizeToolSchema({ enum: [1, 2] }).type, 'integer')
+  assert.equal(sanitizeToolSchema({ enum: [1.5] }).type, 'number')
+  assert.equal(sanitizeToolSchema({ enum: [true] }).type, 'boolean')
+  assert.equal(sanitizeToolSchema({ enum: ['a', 1] }).type, undefined)
+})
