@@ -167,9 +167,9 @@ test('parseCatalog：形状不对时返回空数组而不抛', () => {
 test('remoteToPiModels：按厂商公开规格 + reasoning', () => {
   const models = remoteToPiModels(parseCatalog({ data: UPSTREAM }))
   for (const model of models) {
-    assert.equal(model.output, 65_536)
+    assert.equal(model.output, model.id.startsWith('deepseek-') ? 393_216 : 65_536)
     assert.equal(model.reasoning, true)
-    assert.equal(model.context, model.id === 'deepseek-v4-pro' ? 393_216 : 1_048_576)
+    assert.equal(model.context, 1_048_576)
   }
   // 未知厂商回落到保守默认值
   assert.equal(modelSpecFor('acme-chat-1').context, CATALOG_MODEL_SPEC.context)
