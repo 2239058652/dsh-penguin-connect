@@ -83,12 +83,15 @@ DeepSeek 系（`deepseek-flash`、`deepseek-v4-pro` …）与 Gemini 3.1–4 系
 **失败不会清空上一次成功的目录**，卡片上会显示当前来源（远端 / 内置兜底）与最近一次成功拉取的时间。
 目录刷新后插件通过 DSH 的 `llm/models-updated` 事件让模型选择器重读（禁用项同时被过滤）。
 
-### 卡片与徽标
+### 卡片与图标
 
 - 设置卡片从模块导出为 `PenguinCard`，图标是 `PENGUIN_ICON_DATA_URI`（`icon.svg` 的 data URI），
   由 hub 从 `dsh-penguin-connect/client` 取用。
-- 输入框徽标只在当前模型走 `penguin` 路由时出现，显示当前模型名、key 状态、余额与今日花费，点击刷新；
-  取不到模型目录或当前 provider 不是 penguin 时不渲染，也不发请求。
+- 输入框里是一个 24×24 的图标（与 loomy / buddy 等插件同形状），点开才显示弹窗：账户、余额、
+  Gemini 专用额度（上游给了才显示）、今日花费、今日请求、当前模型、API key 掩码、登录态剩余时长，
+  右上角可手动刷新。弹窗打开时才问宿主，
+  关闭时不拉数据、不轮询；点外面或按 Esc 关闭。打开过一次后，未配置 API key 时图标右上角带红点。
+  只在当前模型走 `penguin` 路由时出现；取不到模型目录或当前 provider 不是 penguin 时不渲染，也不发请求。
 
 DSH home 取环境变量 `DSH_HOME`（与兄弟插件同一约定），未设置时是 `~/.dsh`；卡片上显示的路径与这里一致。
 

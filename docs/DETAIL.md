@@ -26,7 +26,7 @@ HTTP 403 {"code":"vip_required","message":"Please use MMSP with Base URL /api/v1
 - `.penguin-session.json`：网页 cookie `relay_session`，**只用于只读账户信息**（用户名、余额、今日花费），不参与对话。保存前用 `GET /api/session` 验证，通过才落盘；失败不破坏已有 cookie。过期时间取 JWT 的 `exp`，网页登录态约 7 天，过期后重粘。
 - `.penguin-models.json`：被禁用的模型 id 清单。只隐藏模型选择器里的条目，**不阻断已存会话**（选中过该模型的会话仍可继续）；空清单 = 全部启用。
 
-hub 从 `dsh-penguin-connect/client` 取 `PenguinCard` 与 `PENGUIN_ICON_DATA_URI`。输入框徽标只在当前 provider 是 `penguin` 时渲染，显示当前模型名、key 状态、余额与今日花费；取不到模型目录或 provider 不匹配时不渲染、也不发请求。
+hub 从 `dsh-penguin-connect/client` 取 `PenguinCard` 与 `PENGUIN_ICON_DATA_URI`。输入框里是一个 24×24 图标，点开才显示弹窗（账户、余额、今日花费、今日请求、当前模型、key 掩码、登录态剩余时长，可手动刷新）；打开时才问宿主、关闭不轮询，点外面或按 Esc 关闭。只在当前 provider 是 `penguin` 时渲染；取不到模型目录或 provider 不匹配时不渲染、也不发请求。
 
 ## 模型目录（动态）
 

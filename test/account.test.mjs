@@ -124,6 +124,7 @@ test('无 cookie：configured=false，不打上游', async () => {
     configured: false,
     user: null,
     balanceCNY: null,
+    googleCreditCNY: null,
     todayCostCNY: null,
     todayRequests: null,
     apiKeyPrefixes: [],
@@ -143,6 +144,8 @@ test('三路成功：余额/今日花费/今日请求/前缀/asOf 齐全，且�
   assert.equal(doc.configured, true)
   assert.deepEqual(doc.user, { username: '2239058652', membershipTier: 'standard' })
   assert.equal(doc.balanceCNY, 54.960449536)
+  // googleCreditUnits 与 accountUnits 同口径（1e-12 CNY）：网页上的「Gemini 专用额度」。
+  assert.equal(doc.googleCreditCNY, 200)
   assert.equal(doc.todayCostCNY, 0.039550464)
   assert.equal(doc.todayRequests, 10)
   assert.deepEqual(doc.apiKeyPrefixes, ['ep_8tpaF0rBX', 'ep_OTHERKEY1'])
