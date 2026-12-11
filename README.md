@@ -69,6 +69,20 @@ HTTP 403 {"code":"vip_required","message":"Please use MMSP with Base URL /api/v1
 卡片里的勾选决定模型选择器显示哪些模型。禁用只隐藏选择器条目、**不阻断已存会话**：已经选过该模型的
 会话仍能继续用它对话。空清单 = 全部启用。
 
+### 模型目录（动态）
+
+目录不再写死：有 key 时插件在启动、保存 key 后各拉一次 `GET /api/v1/models`，之后缓存 5 分钟，
+卡片上的「刷新目录」按钮可强制跳过缓存。实测该接口返回 21 个 id（OpenAI 风格，**不含任何上下文/
+输出长度字段**），其中语音识别/合成、检索、抓取、图片生成、embedding 这类非对话项按 id 后缀过滤掉
+（`-asr` / `-tts` / `-fetch` / `-search` / `-image` / `embedding`），剩下的约 10 个对话模型进入选择器：
+DeepSeek 系（`deepseek-flash`、`deepseek-v4-pro` …）与 Gemini 3.1–4 系（`gemini-3.1-flash-lite`、
+`gemini-3.1-pro-preview`、`gemini-3.5-flash`、`gemini-3.6-flash`、`gemini-3.8-flash`、
+`gemini-4-argon`、`gemini-4-hydrogen` …）。显示名由 id 生成（`gemini-3.5-flash` → `Gemini 3.5 Flash`）。
+
+远端目录拉不到（没 key、网络/HTTP 失败、过滤后为空）时回退到内置兜底清单（2 个 DeepSeek）：
+**失败不会清空上一次成功的目录**，卡片上会显示当前来源（远端 / 内置兜底）与最近一次成功拉取的时间。
+目录刷新后插件通过 DSH 的 `llm/models-updated` 事件让模型选择器重读（禁用项同时被过滤）。
+
 ### 卡片与徽标
 
 - 设置卡片从模块导出为 `PenguinCard`，图标是 `PENGUIN_ICON_DATA_URI`（`icon.svg` 的 data URI），
@@ -88,14 +102,18 @@ DSH home 取环境变量 `DSH_HOME`（与兄弟插件同一约定），未设置
 | `apiKeyEnv` | `PENGUINGO_API_KEY` | 凭证引用名 |
 | `baseUrl` | `https://go.penguin.ooo/api/v1` | MMSP 服务端，必须带 `/api/v1` |
 
-模型目录来自 `GET /api/v1/models`；卡片上的「测试连接」会发一条 `max_tokens=8` 的最小 MMSP 请求
-（消耗极少量额度），「列远端模型」刷新目录。
+模型目录来自 `GET /api/v1/models`（动态，缓存 5 分钟，失败回退内置 2 个 DeepSeek）；卡片上的
+「测试连接」会发一条 `max_tokens=8` 的最小 MMSP 请求（消耗极少量额度），「刷新目录」强制重拉目录。
 
 ## 已知限制
 
-- 模型规格（上下文/输出上限）是保守估计：relay 的 `/models` 不返回窗口大小。
+- 模型规格（上下文/输出上限）是保守估计：relay 的 `/models` 不返回窗口大小，远端模型（含 Gemini
+  1M 上下文的型号）统一按 262144 上下文 / 65536 输出估算，实际输出还会被适配器压到 32768。
 - 单次请求成本记 0：中转站没有可读的按 token 单价；卡片上的余额与今日花费来自网页账户接口（需保存 cookie）。
-- 只列出 DeepSeek 系列模型（`deepseek-flash`、`deepseek-v4-pro`）；gemini 系列暂未声明能力。
+- 模型目录是**动态**的：远端 21 个 id 过滤后约 10 个对话模型（DeepSeek 系 + Gemini 3.1–4 系），
+  非对话项（asr / tts / fetch / search / image / embedding）不列出；目录接口不可用时只剩兜底 2 个。
+- **Gemini 系在小输出预算下会被思考 token 吃满**：实测 `gemini-3.5-flash` + `max_tokens=64` 正常返回
+  SSE，但 `finish_reason` 是 `length`（思考占满预算）。默认预算 32768 不会触发，手动压小预算时请预期这个结果。
 - thinking 档位按网页端配置映射为 off/low/high/max。
 - **输出预算过小时上游可能直接断流**：实测 `max_tokens=512` 且思考很长时 relay 不发 `stop` 就关流，
   表现为 `MMSP stream ended without a stop event`。默认预算 32768 不会触发。

@@ -82,10 +82,15 @@ if (key === undefined) {
   process.exit(2)
 }
 
-const { adapter } = createPenguinAdapter({
+const penguin = createPenguinAdapter({
   resolveApiKey: async () => key,
   baseUrl: () => DEFAULT_BASE_URL,
 })
+// 真实目录：先拉远端（免费的 GET /models），再看 listModels 是否列出动态模型。
+const snapshot = await penguin.catalog.refresh({ force: true })
+penguin.invalidate()
+console.log('catalog:', snapshot.source, snapshot.entries.length, snapshot.error ?? '')
+const { adapter } = penguin
 
 console.log('listModels:', JSON.stringify(await adapter.listModels('penguin')))
 console.log('providerInfo:', JSON.stringify(adapter.providerInfo('penguin')))

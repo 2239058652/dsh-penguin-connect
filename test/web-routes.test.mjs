@@ -3,11 +3,13 @@
  *
  * 覆盖文档契约里的形状：
  * - `GET /api/penguin/status`：`credential.source='plugin-file'`、`maskedKey`、
- *   `session.{configured,expiresAt}`、`models[].disabled`、`enabledCount/totalCount`；
+ *   `session.{configured,expiresAt}`、`models[].disabled`、`enabledCount/totalCount`、
+ *   `catalogSource`/`catalogFetchedAt`；
+ * - `POST /api/penguin/models`：强制刷新目录（跳过 TTL），返回 `{source,fetchedAt,count,models}`；
  * - `GET/POST /api/penguin/enabled-models`：`{selection:{choices,restricted,writable}}`，
- *   与 `dsh-codearts-connect` 同形；
+ *   与 `dsh-codearts-connect` 同形；动态目录的逐行开关与目录外历史禁用项都按当前目录结算；
  * - `POST /api/penguin/key`、`POST /api/penguin/session`：先验证后落盘、`{clear:true}`、
- *   只接受本机同源 + JSON；验证/落盘失败不破坏已有文件；
+ *   只接受本机同源 + JSON；验证/落盘失败不破坏已有文件；保存 key 后重拉目录；
  * - `POST /api/penguin/test`：会消耗额度，同样要求同源 + JSON；
  * - `GET /api/penguin/account`：直接透出账户读取器的契约。
  *
@@ -22,7 +24,9 @@ import { join } from 'node:path'
 
 import { authFile } from '../lib/auth.mjs'
 import { createAccountReader } from '../lib/account.mjs'
+import { createCatalog } from '../lib/catalog.mjs'
 import { modelsFile } from '../lib/model-store.mjs'
+import { MODELS } from '../lib/models.mjs'
 import { sessionFile, writeSessionCookie } from '../lib/session.mjs'
 import {
   createAccountHandler,
@@ -203,6 +207,24 @@ function deps(overrides = {}) {
   }
 }
 
+/** 造一个目录对象（注入假 fetch；refresh 由用例或路由显式触发）。 */
+function makeCatalog(fetchImpl, resolveApiKey = async () => 'ep_live_key') {
+  return createCatalog({
+    fallbackModels: MODELS,
+    resolveApiKey,
+    baseUrl: () => BASE_URL,
+    fetchImpl,
+  })
+}
+
+/** 远端目录里的一批 id：2 个 DeepSeek + 1 个 Gemini + 1 个非对话项。 */
+const REMOTE_MODELS = [
+  { id: 'deepseek-flash', owned_by: 'deepseek' },
+  { id: 'deepseek-v4-pro', owned_by: 'deepseek' },
+  { id: 'gemini-3.5-flash', owned_by: 'gemini' },
+  { id: 'deepseek-asr', owned_by: 'deepseek' },
+]
+
 test('status：契约字段齐全（plugin-file / maskedKey / session / disabled / 计数）', async (t) => {
   temporaryHome(t)
   await import('../lib/auth.mjs').then(({ writePluginApiKey }) => writePluginApiKey('ep_8tpaF0rBXzzz'))
@@ -233,6 +255,9 @@ test('status：契约字段齐全（plugin-file / maskedKey / session / disabled
   assert.equal(body.models.find(model => model.id === 'deepseek-v4-pro').disabled, true)
   assert.equal(body.enabledCount, 1)
   assert.equal(body.totalCount, 2)
+  // 没拉过远端目录（也没传 catalog）：来源是内置兜底。
+  assert.equal(body.catalogSource, 'fallback')
+  assert.equal(body.catalogFetchedAt, null)
 })
 
 test('status：未配置时给出 source=none 与提示', async (t) => {
@@ -316,10 +341,77 @@ test('enabled-models：跨域与错误 content-type 被拒', async (t) => {
   assert.equal(wrongShape.status, 400)
 })
 
+test('status：目录来自远端时 models 含 gemini，禁用项按当前目录结算', async (t) => {
+  temporaryHome(t)
+  const fetchImpl = fakeFetch({ 'GET /api/v1/models': () => okJson({ data: REMOTE_MODELS }) })
+  const catalog = makeCatalog(fetchImpl)
+  await catalog.refresh({ force: true })
+  writeFileSync(modelsFile(), JSON.stringify({ version: 1, disabledModels: ['gemini-3.5-flash'] }))
+
+  const { body } = await call(createStatusHandler(deps({ fetchImpl, catalog })), makeReq())
+  assert.equal(body.catalogSource, 'remote')
+  assert.equal(typeof body.catalogFetchedAt, 'number')
+  assert.equal(body.totalCount, 3)
+  assert.deepEqual(body.models.map(model => model.id), ['deepseek-flash', 'deepseek-v4-pro', 'gemini-3.5-flash'])
+  assert.equal(body.models.find(model => model.id === 'gemini-3.5-flash').disabled, true)
+  assert.equal(body.enabledCount, 2)
+  // 远端目录不返回规格：状态里是保守估算值。
+  const gemini = body.models.find(model => model.id === 'gemini-3.5-flash')
+  assert.equal(gemini.contextWindow, 262_144)
+  assert.equal(gemini.maxTokens, 65_536)
+  assert.equal(gemini.reasoning, true)
+})
+
+test('enabled-models：动态 id 逐行开关生效，目录外的历史禁用项保留', async (t) => {
+  temporaryHome(t)
+  const fetchImpl = fakeFetch({ 'GET /api/v1/models': () => okJson({ data: REMOTE_MODELS }) })
+  const catalog = makeCatalog(fetchImpl)
+  await catalog.refresh({ force: true })
+  // 目录外的历史禁用 id（例如上次远端目录里有、这次回退到兜底时留下的）。
+  writeFileSync(modelsFile(), JSON.stringify({ version: 1, disabledModels: ['stale-model'] }))
+
+  const notified = []
+  const handler = createEnabledModelsHandler(deps({ fetchImpl, catalog, onModelsChanged: () => notified.push(true) }))
+
+  const initial = await call(handler, makeReq({ method: 'GET' }))
+  assert.deepEqual(initial.body.selection.choices.map(choice => choice.id), ['deepseek-flash', 'deepseek-v4-pro', 'gemini-3.5-flash'])
+  assert.equal(initial.body.selection.restricted, true)
+
+  const saved = await call(handler, makeReq({
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: { enabledModels: ['deepseek-flash'] },
+  }))
+  assert.equal(saved.status, 200)
+  assert.deepEqual(saved.body.selection.choices.map(choice => [choice.id, choice.enabled]), [
+    ['deepseek-flash', true],
+    ['deepseek-v4-pro', false],
+    ['gemini-3.5-flash', false],
+  ])
+  assert.deepEqual(JSON.parse(readFileSync(modelsFile(), 'utf8')).disabledModels, [
+    'deepseek-v4-pro',
+    'gemini-3.5-flash',
+    'stale-model',
+  ])
+  // 开关变化后必须通知宿主，否则选择器里被禁用的动态模型不会消失。
+  assert.equal(notified.length, 1)
+
+  // 空数组 = 全部启用（与 codearts 语义一致，目录外的历史禁用项也不再保留）。
+  await call(handler, makeReq({
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: { enabledModels: [] },
+  }))
+  assert.deepEqual(JSON.parse(readFileSync(modelsFile(), 'utf8')).disabledModels, [])
+})
+
 test('key：保存前用 /models 验证，成功后落 0600 文件并回状态文档', async (t) => {
   temporaryHome(t)
   const fetchImpl = fakeFetch({ 'GET /api/v1/models': () => okJson({ data: [{ id: 'deepseek-flash' }] }) })
-  const handler = createKeyHandler(deps({ fetchImpl }))
+  // 与入口一致：目录刷新的凭证解析走同一份 key 来源，保存后重拉用的是新 key。
+  const catalog = makeCatalog(fetchImpl, async () => 'ep_8tpaF0rBXzzz')
+  const notified = []
+  const handler = createKeyHandler(deps({ fetchImpl, catalog, onModelsChanged: () => notified.push(true) }))
 
   const saved = await call(handler, makeReq({
     method: 'POST',
@@ -330,8 +422,13 @@ test('key：保存前用 /models 验证，成功后落 0600 文件并回状态�
   assert.equal(saved.body.ok, true)
   assert.equal(saved.body.status.credential.source, 'plugin-file')
   assert.equal(saved.body.status.credential.maskedKey, 'ep_8tpa…')
-  assert.equal(fetchImpl.calls.length, 1)
+  // 两跳上游：保存前验证（免费的 /models）+ 存完立刻重拉目录。
+  assert.equal(fetchImpl.calls.length, 2)
   assert.equal(fetchImpl.calls[0].init.headers.authorization, 'Bearer ep_8tpaF0rBXzzz')
+  assert.equal(fetchImpl.calls[1].init.headers.authorization, 'Bearer ep_8tpaF0rBXzzz')
+  // 新 key 拿到了远端目录 → 通知宿主重读选择器。
+  assert.equal(notified.length, 1)
+  assert.equal(saved.body.status.catalogSource, 'remote')
   assert.equal(existsSync(authFile()), true)
 
   const cleared = await call(handler, makeReq({
@@ -495,17 +592,38 @@ test('account：只接受本机同源，成功时透出账户契约', async (t) 
   assert.equal(typeof result.body.asOf, 'number')
 })
 
-test('models：列远端模型仍然可用（本地 key 解析 + 假上游）', async (t) => {
+test('models：刷新按钮强制拉远端目录，返回来源/时间/条目', async (t) => {
   temporaryHome(t)
-  const fetchImpl = fakeFetch({
-    'GET /api/v1/models': () => okJson({ data: [{ id: 'deepseek-flash', owned_by: 'penguin' }] }),
-  })
-  const result = await call(createModelsHandler(deps({ fetchImpl })), makeReq({ method: 'POST' }))
-  assert.deepEqual(result.body, {
-    ok: true,
-    count: 1,
-    models: [{ id: 'deepseek-flash', ownedBy: 'penguin' }],
-  })
+  const fetchImpl = fakeFetch({ 'GET /api/v1/models': () => okJson({ data: REMOTE_MODELS }) })
+  const catalog = makeCatalog(fetchImpl)
+  const notified = []
+  const handler = createModelsHandler(deps({ fetchImpl, catalog, onModelsChanged: () => notified.push(true) }))
+
+  const result = await call(handler, makeReq({ method: 'POST' }))
+  assert.equal(result.status, 200)
+  assert.equal(result.body.ok, true)
+  assert.equal(result.body.source, 'remote')
+  assert.equal(result.body.count, 3, '非对话项 deepseek-asr 被过滤')
+  assert.equal(typeof result.body.fetchedAt, 'number')
+  assert.deepEqual(result.body.models.map(model => model.id), ['deepseek-flash', 'deepseek-v4-pro', 'gemini-3.5-flash'])
+  assert.equal(result.body.models[2].name, 'Gemini 3.5 Flash')
+  assert.equal(notified.length, 1)
+
+  // 目录没变时再点一次刷新：不重复通知宿主。
+  await call(handler, makeReq({ method: 'POST' }))
+  assert.equal(notified.length, 1)
+})
+
+test('models：远端失败时回退兜底目录，并把原因回给卡片', async (t) => {
+  temporaryHome(t)
+  const fetchImpl = fakeFetch({ 'GET /api/v1/models': () => failJson(502, 'bad gateway') })
+  const handler = createModelsHandler(deps({ fetchImpl, catalog: makeCatalog(fetchImpl) }))
+  const result = await call(handler, makeReq({ method: 'POST' }))
+  assert.equal(result.body.ok, false)
+  assert.equal(result.body.source, 'fallback')
+  assert.equal(result.body.fetchedAt, null)
+  assert.equal(result.body.count, 2)
+  assert.match(result.body.error, /HTTP 502/)
 })
 
 test('test 路由：只在同源 JSON 请求下发上游（会消耗额度）', async (t) => {

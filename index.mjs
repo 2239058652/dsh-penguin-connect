@@ -10,8 +10,9 @@
 import Schema from '@deepseek-ai/schemastery'
 import { createPenguinAdapter } from './lib/adapter.mjs'
 import { resolveApiKey } from './lib/auth.mjs'
+import { createCatalog } from './lib/catalog.mjs'
 import { readDisabledModels } from './lib/model-store.mjs'
-import { DEFAULT_BASE_URL, PROVIDER_DISPLAY_NAME, PROVIDER_ID } from './lib/models.mjs'
+import { DEFAULT_BASE_URL, MODELS, PROVIDER_DISPLAY_NAME, PROVIDER_ID } from './lib/models.mjs'
 import { registerPenguinRoutes } from './lib/web.mjs'
 
 /** Cordis 插件名（与 cordis.patch.yml 的 entry id 对齐）。 */
@@ -66,15 +67,36 @@ export function apply(ctx, config) {
   const apiKeyEnv = () => readField(config?.apiKeyEnv) || 'PENGUINGO_API_KEY'
   const resolveKey = async () => resolveApiKey({ apiKeyEnv: apiKeyEnv() })
 
-  const { adapter } = createPenguinAdapter({
+  // 模型目录：远端 `/models`（5 分钟 TTL）+ 内置兜底清单。入口持有它，
+  // 适配器和卡片路由读同一份快照。
+  const catalog = createCatalog({
+    fallbackModels: MODELS,
+    resolveApiKey: resolveKey,
+    baseUrl,
+    logger: ctx.logger,
+  })
+
+  const penguin = createPenguinAdapter({
     resolveApiKey: async () => resolveKey(),
     baseUrl,
     resolveAttachments: () => ctx.get('attachments'),
     // 模型开关只隐藏选择器里的条目：清单每次现读，卡片改完下一次列目录就生效。
     listDisabledModels: () => readDisabledModels(),
+    catalog,
   })
 
-  const releaseAdapter = ctx.llm.registerAdapter([PROVIDER_ID], adapter)
+  /**
+   * 目录或开关变化后让宿主重读模型选择器。
+   *
+   * `invalidate()` 换掉 PiAiAdapter 记住的 profiles 快照（它按 Map 身份记忆），
+   * `llm/models-updated` 是宿主 0.2.x 声明的既有事件（与 `dsh-raccoon-connect` 同口径）。
+   */
+  const notifyModelsChanged = () => {
+    penguin.invalidate()
+    ctx.emit?.('llm/models-updated', PROVIDER_ID)
+  }
+
+  const releaseAdapter = ctx.llm.registerAdapter([PROVIDER_ID], penguin.adapter)
   const releaseDirectory = ctx.llm.registerConfigurableProviders([
     {
       provider: PROVIDER_ID,
@@ -90,8 +112,19 @@ export function apply(ctx, config) {
     releaseDirectory()
   })
 
+  // 启动时（有 key 时）拉一次远端目录；没 key 或失败就留在兜底清单，不阻塞启动。
+  void catalog.refresh({ force: true }).then((snapshot) => {
+    if (snapshot.source === 'remote') notifyModelsChanged()
+  }, () => undefined)
+
   ctx.inject(['webServer'], (webCtx) => {
-    registerPenguinRoutes(webCtx, { baseUrl, resolveApiKey: resolveKey, apiKeyEnv })
+    registerPenguinRoutes(webCtx, {
+      baseUrl,
+      resolveApiKey: resolveKey,
+      apiKeyEnv,
+      catalog,
+      onModelsChanged: notifyModelsChanged,
+    })
   })
 
   ctx.logger.info(

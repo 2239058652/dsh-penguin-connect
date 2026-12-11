@@ -7,7 +7,7 @@
  * - POST /api/penguin/session          {cookie} 保存 / {clear:true} 清除
  * - GET  /api/penguin/account          账户（用户名/会员/余额/今日花费，60s 缓存）
  * - GET/POST /api/penguin/enabled-models 模型勾选（形状同 dsh-codearts-connect）
- * - POST /api/penguin/models           远端模型目录（只读）
+ * - POST /api/penguin/models           强制刷新对话模型目录（只读，跳过 5 分钟缓存）
  * - POST /api/penguin/test             发一条最小 MMSP 请求验证连通性（会消耗极少量额度）
  *
  * `require('dsh-penguin-connect/client')` 会在 factory 里拿到本模块的 exports：
@@ -245,6 +245,7 @@ window.__ModuleLoader__.load({
       const sessionConfigured = status?.session?.configured === true
       const models = status?.models ?? []
       const enabledCount = models.filter(model => !model.disabled).length
+      const catalogSource = status?.catalogSource === 'remote' ? 'remote' : 'fallback'
 
       const saveKey = async () => {
         setBusy('key')
@@ -344,7 +345,10 @@ window.__ModuleLoader__.load({
         setBusy('models')
         setRemote(null)
         try {
-          setRemote(await postJson('/api/penguin/models'))
+          const result = await postJson('/api/penguin/models')
+          setRemote(result)
+          // 目录可能新增/变少了模型：同步刷新卡片（列表、来源、计数）。
+          await refreshStatus()
         } catch (error) {
           setRemote({ ok: false, error: error.message })
         } finally {
@@ -498,7 +502,19 @@ window.__ModuleLoader__.load({
           h('div', { style: row },
             h('div', { style: sectionLabel }, '模型'),
             h('span', { style: chip }, `启用 ${enabledCount} / ${models.length}`),
+            h('span', { style: chip }, catalogSource === 'remote'
+              ? `远端目录 ${models.length} 个`
+              : `内置兜底 ${models.length} 个`),
+            h('button', {
+              type: 'button',
+              style: button(false),
+              disabled: busy !== '',
+              onClick: () => void refreshModels(),
+            }, busy === 'models' ? '刷新中…' : '刷新目录'),
           ),
+          h('div', { style: faint }, catalogSource === 'remote'
+            ? `目录来自 GET /api/v1/models（远端，缓存 5 分钟）；最近一次成功拉取 ${fmtClock(status?.catalogFetchedAt)}。`
+            : '目录来自内置兜底清单：尚未拉到远端目录（缺 key 或请求失败），保存 key 后会自动重拉。'),
           h('div', { style: faint }, '禁用只影响模型选择器，不拦截请求：已保存的会话仍能用被禁用的模型继续对话。'),
           h('div', { style: col },
             ...models.map(model => h('div', { key: model.id, style: { ...modelRowStyle, opacity: model.disabled ? 0.55 : 1 } },
@@ -528,12 +544,6 @@ window.__ModuleLoader__.load({
             disabled: busy !== '',
             onClick: () => void runTest(),
           }, busy === 'test' ? '测试中…' : '测试连接'),
-          h('button', {
-            type: 'button',
-            style: button(false),
-            disabled: busy !== '',
-            onClick: () => void refreshModels(),
-          }, busy === 'models' ? '读取中…' : '列远端模型'),
         ),
         h('div', { style: { ...muted, lineHeight: 1.5 } },
           '协议：MMSP。非 VIP key 只能走 /api/v1/stream，原生 OpenAI / Responses 会返回 403 vip_required。',
@@ -547,8 +557,8 @@ window.__ModuleLoader__.load({
         ),
         remote === null ? null : h('div', { style: { ...muted, lineHeight: 1.6 } },
           remote.ok
-            ? `远端 ${remote.count} 个模型：${remote.models.map(model => model.id).join(', ')}`
-            : `读取失败：${remote.error}`,
+            ? `目录已刷新：远端 ${remote.count} 个对话模型（${fmtClock(remote.fetchedAt)}）。`
+            : `目录刷新失败：${remote.error ?? '未知错误'}（继续使用${remote.source === 'fallback' ? '内置兜底清单' : '上次成功拉到的目录'}）`,
         ),
         notice == null ? null : h('div', { style: noticeStyle(notice.kind) }, notice.text),
       )
