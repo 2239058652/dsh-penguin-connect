@@ -1,5 +1,8 @@
 # Register the Penguin Go MMSP provider.
-# API key 来源：DSH_HOME（默认 ~/.dsh）下 .credentials.yaml 的 refs.PENGUINGO_API_KEY（或环境变量覆盖）。
+# API key 优先级：卡片保存到 DSH_HOME（默认 ~/.dsh）/.penguin-auth.json 的 key > 环境变量 PENGUINGO_API_KEY
+#   > DSH_HOME/.credentials.yaml 的 refs.PENGUINGO_API_KEY。
+# 网页 cookie 存在 DSH_HOME/.penguin-session.json，只给卡片读账户（用户名/余额/今日花费），不参与对话；
+# 模型开关存在 DSH_HOME/.penguin-models.json，只影响选择器显示。
 - insert:
     - id: llm-penguin
       name: dsh-penguin-connect

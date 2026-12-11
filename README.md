@@ -32,19 +32,54 @@ HTTP 403 {"code":"vip_required","message":"Please use MMSP with Base URL /api/v1
 也可以手工登记：profile 的 `package.json` 依赖里加 `"dsh-penguin-connect": "link:<绝对路径>"`，
 并在 bundle 列表里启用 `dsh-penguin-connect`。
 
-## 凭证
+## 凭证与状态文件
 
-按优先级读取：
+插件在 DSH home（环境变量 `DSH_HOME`，未设置时 `~/.dsh`）下自管三个文件，都由卡片按钮读写，
+不写进 `cordis.patch.yml`：
 
-1. 请求级解析（DSH `apiKeyEnv` 配置走同一个引用，默认 `PENGUINGO_API_KEY`）；
-2. 环境变量 `PENGUINGO_API_KEY`；
-3. DSH home 下 `.credentials.yaml` 的 `refs:` 段。
+| 文件 | 内容 | 用途 |
+|---|---|---|
+| `.penguin-auth.json` | API key（0600） | 对话与「测试连接」用的凭证 |
+| `.penguin-session.json` | 网页 cookie `relay_session`（0600） | **只读**账户信息：用户名、余额、今日花费 |
+| `.penguin-models.json` | 被禁用的模型 id 清单 | 只控制模型选择器里显示哪些模型 |
 
-DSH home 取环境变量 `DSH_HOME`（与兄弟插件同一约定），未设置时是 `~/.dsh`；
-卡片上显示的凭证路径与这里一致。
+### API key（`.penguin-auth.json`）
 
-> 注意：删掉设置里旧的 `penguingo` provider 条目时，DSH 会连带删掉该引用对应的凭证行，
-> 删完需要在 `refs:` 段把 key 写回（或用环境变量）。
+卡片「保存 key」把 key 写进这个插件自有文件（保存前用 `GET /api/v1/models` 验一次，免费），
+「清除 key」只删这份文件。读取优先级：
+
+1. 请求级解析（DSH 的 `apiKeyEnv` 配置走同一个引用，默认 `PENGUINGO_API_KEY`）；
+2. 插件自有文件 `.penguin-auth.json`（卡片粘贴/清除）；
+3. 环境变量 `PENGUINGO_API_KEY`；
+4. DSH home 下 `.credentials.yaml` 的 `refs:` 段。
+
+环境变量与 `.credentials.yaml` 是旧路回退，不会被删除；卡片上显示实际生效的来源与打码前缀。
+
+### 网页 cookie（`.penguin-session.json`）
+
+账户信息只能带 Cookie 调，没有对应的 API key 接口。从浏览器 DevTools 复制 `relay_session` 的值
+（或整条 `relay_session=…`）粘到卡片，保存前用 `GET /api/session` 验证，**通过才落盘**；验证失败时
+原有 cookie 原样保留，卡片刷新当前状态。过期时间从 JWT 的 `exp` 读，网页登录态约 7 天过期，过期后
+账户区块报读取失败，重新粘一次即可。
+
+这个 cookie **只用于只读账户查询**，不参与 MMSP 对话；它坏了或过期不影响模型能不能用。
+
+### 模型开关（`.penguin-models.json`）
+
+卡片里的勾选决定模型选择器显示哪些模型。禁用只隐藏选择器条目、**不阻断已存会话**：已经选过该模型的
+会话仍能继续用它对话。空清单 = 全部启用。
+
+### 卡片与徽标
+
+- 设置卡片从模块导出为 `PenguinCard`，图标是 `PENGUIN_ICON_DATA_URI`（`icon.svg` 的 data URI），
+  由 hub 从 `dsh-penguin-connect/client` 取用。
+- 输入框徽标只在当前模型走 `penguin` 路由时出现，显示当前模型名、key 状态、余额与今日花费，点击刷新；
+  取不到模型目录或当前 provider 不是 penguin 时不渲染，也不发请求。
+
+DSH home 取环境变量 `DSH_HOME`（与兄弟插件同一约定），未设置时是 `~/.dsh`；卡片上显示的路径与这里一致。
+
+> 注意：删掉设置里旧的 `penguingo` provider 条目时，DSH 会连带删掉该引用对应的凭证行。
+> 卡片保存过 key 时对话不受影响；否则需要在 `refs:` 段把 key 写回，或在卡片里重新粘贴 / 用环境变量。
 
 ## 配置
 
@@ -59,7 +94,7 @@ DSH home 取环境变量 `DSH_HOME`（与兄弟插件同一约定），未设置
 ## 已知限制
 
 - 模型规格（上下文/输出上限）是保守估计：relay 的 `/models` 不返回窗口大小。
-- 成本显示为 0：中转站按套餐/额度计费，没有可读单价。
+- 单次请求成本记 0：中转站没有可读的按 token 单价；卡片上的余额与今日花费来自网页账户接口（需保存 cookie）。
 - 只列出 DeepSeek 系列模型（`deepseek-flash`、`deepseek-v4-pro`）；gemini 系列暂未声明能力。
 - thinking 档位按网页端配置映射为 off/low/high/max。
 - **输出预算过小时上游可能直接断流**：实测 `max_tokens=512` 且思考很长时 relay 不发 `stop` 就关流，

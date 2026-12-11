@@ -10,6 +10,7 @@
 import Schema from '@deepseek-ai/schemastery'
 import { createPenguinAdapter } from './lib/adapter.mjs'
 import { resolveApiKey } from './lib/auth.mjs'
+import { readDisabledModels } from './lib/model-store.mjs'
 import { DEFAULT_BASE_URL, PROVIDER_DISPLAY_NAME, PROVIDER_ID } from './lib/models.mjs'
 import { registerPenguinRoutes } from './lib/web.mjs'
 
@@ -22,7 +23,7 @@ export const inject = ['llm']
 export const Config = Schema.object({
   apiKeyEnv: Schema.string()
     .default('PENGUINGO_API_KEY')
-    .description('凭证引用名：先读环境变量，再读 DSH home 下 .credentials.yaml 的 refs 段')
+    .description('凭证引用名：卡片保存的 key 优先，其后读该环境变量，最后读 DSH home 下 .credentials.yaml 的 refs 段')
     // DSH 0.2.x 只把标了 .volatile() 的字段放进 settings 表单；没有这样的字段，
     // 本 entry 就不会成为 settings 命名空间，Models 页也就不会渲染这一行。
     .volatile(),
@@ -69,6 +70,8 @@ export function apply(ctx, config) {
     resolveApiKey: async () => resolveKey(),
     baseUrl,
     resolveAttachments: () => ctx.get('attachments'),
+    // 模型开关只隐藏选择器里的条目：清单每次现读，卡片改完下一次列目录就生效。
+    listDisabledModels: () => readDisabledModels(),
   })
 
   const releaseAdapter = ctx.llm.registerAdapter([PROVIDER_ID], adapter)
