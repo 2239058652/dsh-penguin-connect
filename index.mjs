@@ -76,7 +76,15 @@ export function apply(ctx, config) {
     logger: ctx.logger,
   })
 
-  const penguin = createPenguinAdapter({
+  /**
+   * 按当前目录装配一个新的 adapter。
+   *
+   * PiAiAdapter 把 provider 的模型表冻结在注册时的那份 profiles 里（快照按 Map 身份记忆），
+   * 目录刷新后只改 profiles 返回值并不足以让请求路由看到新模型 —— 实测会以
+   * `pi-ai provider "penguin" has no configured model "gemini-…"` 报 UNKNOWN_MODEL。
+   * 所以目录变化时重建 adapter 并重新注册 provider：注册那一刻的模型表才是请求路由用的。
+   */
+  const buildAdapter = () => createPenguinAdapter({
     resolveApiKey: async () => resolveKey(),
     baseUrl,
     resolveAttachments: () => ctx.get('attachments'),
@@ -85,18 +93,27 @@ export function apply(ctx, config) {
     catalog,
   })
 
+  let penguin = buildAdapter()
+  let releaseAdapter = ctx.llm.registerAdapter([PROVIDER_ID], penguin.adapter)
+
   /**
-   * 目录或开关变化后让宿主重读模型选择器。
-   *
-   * `invalidate()` 换掉 PiAiAdapter 记住的 profiles 快照（它按 Map 身份记忆），
-   * `llm/models-updated` 是宿主 0.2.x 声明的既有事件（与 `dsh-raccoon-connect` 同口径）。
+   * 目录或开关变化后让宿主重读模型目录：先换 adapter（请求路由），再发
+   * `llm/models-updated`（选择器）。
    */
   const notifyModelsChanged = () => {
-    penguin.invalidate()
+    const next = buildAdapter()
+    const previousRelease = releaseAdapter
+    // 先注销再注册：宿主不允许同一路由重复注册；中间的空窗只在目录刷新的一瞬间。
+    try {
+      previousRelease()
+    } catch (error) {
+      ctx.logger?.warn?.('dsh-penguin-connect: 旧 adapter 注销失败', error)
+    }
+    penguin = next
+    releaseAdapter = ctx.llm.registerAdapter([PROVIDER_ID], next.adapter)
     ctx.emit?.('llm/models-updated', PROVIDER_ID)
   }
 
-  const releaseAdapter = ctx.llm.registerAdapter([PROVIDER_ID], penguin.adapter)
   const releaseDirectory = ctx.llm.registerConfigurableProviders([
     {
       provider: PROVIDER_ID,
@@ -108,7 +125,11 @@ export function apply(ctx, config) {
   ])
 
   ctx.effect(() => () => {
-    releaseAdapter()
+    try {
+      releaseAdapter()
+    } catch {
+      // 已经注销过
+    }
     releaseDirectory()
   })
 
