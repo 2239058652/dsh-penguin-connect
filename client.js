@@ -476,9 +476,17 @@ window.__ModuleLoader__.load({
               h('span', { style: muted, marginLeft: 8 }, '会员'),
               h('span', {}, accountUser?.membershipTier || '—'),
             ),
+            // 金额按上游网页的口径标注：通用余额与 Gemini 专用额度是两个池子，
+            // Gemini 系模型先从专用额度扣，混着叫「余额」会看错。
             h('div', { style: row },
-              h('span', { style: muted }, '余额'),
+              h('span', { style: muted }, '通用余额'),
               h('strong', { style: { fontSize: 16 } }, fmtCny(account?.balanceCNY)),
+              typeof account?.googleCreditCNY === 'number'
+                ? h('span', { style: muted, marginLeft: 8 }, 'Gemini 专用额度')
+                : null,
+              typeof account?.googleCreditCNY === 'number'
+                ? h('strong', {}, fmtCny(account.googleCreditCNY))
+                : null,
               h('span', { style: muted, marginLeft: 8 }, '今日花费'),
               h('strong', {}, fmtCny(account?.todayCostCNY, true)),
               h('span', { style: muted, marginLeft: 8 }, `今日请求 ${account?.todayRequests ?? '—'}`),
@@ -746,7 +754,7 @@ window.__ModuleLoader__.load({
 
       const rows = [
         row('账户', account?.user?.username ?? '未登录', 'user'),
-        row('余额', fmtCny(account?.balanceCNY), 'balance'),
+        row('通用余额', fmtCny(account?.balanceCNY), 'balance'),
         ...(typeof googleCredit === 'number' ? [row('Gemini 专用额度', fmtCny(googleCredit), 'google')] : []),
         row('今日花费', fmtCny(account?.todayCostCNY, true), 'today'),
         row('今日请求', account?.todayRequests == null ? '—' : String(account.todayRequests), 'requests'),
