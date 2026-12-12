@@ -51,7 +51,7 @@ hub 从 `dsh-penguin-connect/client` 取 `PenguinCard` 与 `PENGUIN_ICON_DATA_UR
 
 ## 使用
 
-安装后（复制目录到 `~/Desktop/dsh-plugins/` 或用 **Plugins → Add plugin** 选择本地目录），在 DSH 的模型设置里选择 **Penguin Go** 下的模型即可。卡片上可以查看端点、凭证与网页登录态、账户余额/今日花费，勾选模型开关，点「测试连接」发一条最小 MMSP 请求验证通路（消耗极少量额度），点「刷新目录」强制重拉远端模型目录；模型区显示当前目录来源（远端 N 个 / 内置兜底 2 个）与最近一次成功拉取时间。
+安装后（复制目录到 `~/Desktop/dsh-plugins/` 或用 **Plugins → Add plugin** 选择本地目录），在 DSH 的模型设置里选择 **Penguin Go** 下的模型即可。卡片上可以查看端点、凭证与网页登录态、账户（通用余额 / Gemini 专用额度）/今日花费，勾选模型开关，点「刷新目录」强制重拉远端模型目录；模型区显示当前目录来源（远端 N 个 / 内置兜底 2 个）与最近一次成功拉取时间。
 
 ## 已知限制
 

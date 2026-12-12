@@ -39,7 +39,7 @@ HTTP 403 {"code":"vip_required","message":"Please use MMSP with Base URL /api/v1
 
 | 文件 | 内容 | 用途 |
 |---|---|---|
-| `.penguin-auth.json` | API key（0600） | 对话与「测试连接」用的凭证 |
+| `.penguin-auth.json` | API key（0600） | 对话用的凭证 |
 | `.penguin-session.json` | 网页 cookie `relay_session`（0600） | **只读**账户信息：用户名、余额、今日花费 |
 | `.penguin-models.json` | 被禁用的模型 id 清单 | 只控制模型选择器里显示哪些模型 |
 
@@ -106,7 +106,7 @@ DSH home 取环境变量 `DSH_HOME`（与兄弟插件同一约定），未设置
 | `baseUrl` | `https://go.penguin.ooo/api/v1` | MMSP 服务端，必须带 `/api/v1` |
 
 模型目录来自 `GET /api/v1/models`（动态，缓存 5 分钟，失败回退内置 2 个 DeepSeek）；卡片上的
-「测试连接」会发一条 `max_tokens=8` 的最小 MMSP 请求（消耗极少量额度），「刷新目录」强制重拉目录。
+「刷新目录」强制重拉目录。
 
 ## 已知限制
 

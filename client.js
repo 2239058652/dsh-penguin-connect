@@ -8,7 +8,7 @@
  * - GET  /api/penguin/account          账户（用户名/会员/余额/今日花费，60s 缓存）
  * - GET/POST /api/penguin/enabled-models 模型勾选（形状同 dsh-codearts-connect）
  * - POST /api/penguin/models           强制刷新对话模型目录（只读，跳过 5 分钟缓存）
- * - POST /api/penguin/test             发一条最小 MMSP 请求验证连通性（会消耗极少量额度）
+ * - POST /api/penguin/test             发一条最小 MMSP 请求验证连通性（会消耗极少量额度；卡片上不再放按钮）
  *
  * `require('dsh-penguin-connect/client')` 会在 factory 里拿到本模块的 exports：
  * `PenguinCard`（页面组件）与 `PENGUIN_ICON_DATA_URI`（icon.svg 的 data URI）。
@@ -195,7 +195,7 @@ window.__ModuleLoader__.load({
       })
     }
 
-    /** 设置卡片：key / cookie / 账户 / 模型开关 / 连通性测试。 */
+    /** 设置卡片：key / cookie / 账户 / 模型开关。 */
     function PenguinCard() {
       const [status, setStatus] = React.useState(null)
       const [statusError, setStatusError] = React.useState(null)
@@ -206,7 +206,6 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = React.useState('')
       const [notice, setNotice] = React.useState(null)
       const [remote, setRemote] = React.useState(null)
-      const [test, setTest] = React.useState(null)
       const [now, setNow] = React.useState(() => Date.now())
 
       React.useEffect(() => {
@@ -351,18 +350,6 @@ window.__ModuleLoader__.load({
           await refreshStatus()
         } catch (error) {
           setRemote({ ok: false, error: error.message })
-        } finally {
-          setBusy('')
-        }
-      }
-
-      const runTest = async () => {
-        setBusy('test')
-        setTest(null)
-        try {
-          setTest(await postJson('/api/penguin/test', {}))
-        } catch (error) {
-          setTest({ ok: false, error: error.message })
         } finally {
           setBusy('')
         }
@@ -544,24 +531,8 @@ window.__ModuleLoader__.load({
         ),
 
         h('div', { style: divider }),
-        // ── 连通性 ───────────────────────────────────────────
-        h('div', { style: row },
-          h('button', {
-            type: 'button',
-            style: button(true),
-            disabled: busy !== '',
-            onClick: () => void runTest(),
-          }, busy === 'test' ? '测试中…' : '测试连接'),
-        ),
         h('div', { style: { ...muted, lineHeight: 1.5 } },
           '协议：MMSP。非 VIP key 只能走 /api/v1/stream，原生 OpenAI / Responses 会返回 403 vip_required。',
-        ),
-        test === null ? null : h('div', {
-          style: { ...(test.ok ? { color: C.success } : { color: C.error }), fontSize: 12, lineHeight: 1.6 },
-        },
-          test.ok
-            ? `连通正常 · ${test.model} · 首字 ${test.ttftMs ?? '-'}ms · 总 ${test.totalMs}ms · 回复：${JSON.stringify(test.text).slice(0, 120)}`
-            : `失败：${test.error}`,
         ),
         remote === null ? null : h('div', { style: { ...muted, lineHeight: 1.6 } },
           remote.ok
