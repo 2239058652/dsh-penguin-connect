@@ -134,8 +134,11 @@ test('过滤规则：语音/检索/抓取/图片/embedding 不算对话模型', 
 
 test('显示名按 id 生成', () => {
   assert.equal(displayNameFor('gemini-3.5-flash'), 'Gemini 3.5 Flash')
-  assert.equal(displayNameFor('deepseek-v4-pro'), 'DeepSeek V4 Pro')
-  assert.equal(displayNameFor('gemini-3.1-pro-preview'), 'Gemini 3.1 Pro Preview')
+  // 客户端目录里的官方 label：DeepSeek 带版本号，预览版带括号
+  assert.equal(displayNameFor('deepseek-v4-pro'), 'DeepSeek V4 Pro 0813')
+  assert.equal(displayNameFor('deepseek-flash'), 'DeepSeek V4.1 Flash')
+  assert.equal(displayNameFor('gemini-3.1-pro-preview'), 'Gemini 3.1 Pro (Preview)')
+  assert.equal(displayNameFor('gemini-3.5-flash-lite'), 'Gemini 3.5 Flash-Lite')
   assert.equal(displayNameFor('gemini-4-argon'), 'Gemini 4 Argon')
   assert.equal(displayNameFor(''), '')
 })
@@ -144,7 +147,7 @@ test('parseCatalog：过滤非对话项、去重、owned_by 缺失降级为空�
   const models = parseCatalog({ object: 'list', data: UPSTREAM })
   assert.deepEqual(models.map(model => model.id), CHAT_IDS)
   assert.equal(models.length, 10)
-  assert.deepEqual(models[0], { id: 'deepseek-flash', name: 'DeepSeek Flash', ownedBy: 'deepseek' })
+  assert.deepEqual(models[0], { id: 'deepseek-flash', name: 'DeepSeek V4.1 Flash', ownedBy: 'deepseek' })
 
   // 重复 id 只留第一次；缺 owned_by → ''
   const deduped = parseCatalog({ data: [{ id: 'gemini-3.5-flash' }, { id: 'gemini-3.5-flash' }] })
@@ -164,15 +167,24 @@ test('parseCatalog：形状不对时返回空数组而不抛', () => {
   assert.equal(parseCatalog({ data: [{ id: 'deepseek-flash', owned_by: 7 }] })[0].ownedBy, '')
 })
 
-test('remoteToPiModels：按厂商公开规格 + reasoning', () => {
+test('remoteToPiModels：规格与能力按客户端目录逐 id 对齐', () => {
   const models = remoteToPiModels(parseCatalog({ data: UPSTREAM }))
+  const byId = new Map(models.map(model => [model.id, model]))
   for (const model of models) {
-    assert.equal(model.output, model.id.startsWith('deepseek-') ? 393_216 : 65_536)
     assert.equal(model.reasoning, true)
-    assert.equal(model.context, 1_048_576)
+    assert.equal(model.output, model.id.startsWith('deepseek-') ? 393_216 : 65_536)
   }
-  // 未知厂商回落到保守默认值
+  // DeepSeek 上下文是 1,000,000（不是 1,048,576），Gemini 才是 1,048,576
+  assert.equal(byId.get('deepseek-flash').context, 1_000_000)
+  assert.equal(byId.get('deepseek-v4-pro').context, 1_000_000)
+  assert.equal(byId.get('gemini-3.5-flash').context, 1_048_576)
+  // 能力：DeepSeek V4 Pro 官方标记 supportsVision:false，其余对话模型吃图
+  assert.equal(byId.get('deepseek-v4-pro').vision, false)
+  assert.equal(byId.get('deepseek-flash').vision, true)
+  assert.equal(byId.get('gemini-3.5-flash').vision, true)
+  // 未知厂商回落到保守默认值（既不猜 1M 上下文，也不猜能吃图）
   assert.equal(modelSpecFor('acme-chat-1').context, CATALOG_MODEL_SPEC.context)
+  assert.equal(modelSpecFor('acme-chat-1').vision, false)
   // 没有 name 时按 id 现算
   assert.equal(remoteToPiModels([{ id: 'gemini-3.6-flash' }])[0].name, 'Gemini 3.6 Flash')
 })
@@ -221,7 +233,7 @@ test('目录：有 key 时刷成远端目录（含 gemini），并带 fetchedAt/
   assert.equal(snapshot.error, undefined)
   assert.ok(snapshot.models.some(model => model.id === 'gemini-3.5-flash'))
   assert.ok(!snapshot.models.some(model => model.id === 'deepseek-asr'))
-  assert.deepEqual(snapshot.entries[0], { id: 'deepseek-flash', name: 'DeepSeek Flash', ownedBy: 'deepseek' })
+  assert.deepEqual(snapshot.entries[0], { id: 'deepseek-flash', name: 'DeepSeek V4.1 Flash', ownedBy: 'deepseek' })
 })
 
 test('目录：TTL 内不重复请求，force 跳过缓存', async () => {

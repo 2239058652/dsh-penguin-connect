@@ -77,12 +77,12 @@ export function apply(ctx, config) {
   })
 
   /**
-   * 按当前目录装配一个新的 adapter。
+   * 装配 adapter。
    *
-   * PiAiAdapter 把 provider 的模型表冻结在注册时的那份 profiles 里（快照按 Map 身份记忆），
-   * 目录刷新后只改 profiles 返回值并不足以让请求路由看到新模型 —— 实测会以
-   * `pi-ai provider "penguin" has no configured model "gemini-…"` 报 UNKNOWN_MODEL。
-   * 所以目录变化时重建 adapter 并重新注册 provider：注册那一刻的模型表才是请求路由用的。
+   * PiAiAdapter 把 provider 的模型表冻结在它记住的那份 profiles 里（快照按 Map 身份记忆），
+   * 所以目录刷新后必须换一份新的 profiles Map 才会被重读：这件事由 adapter 自己的
+   * `profiles()`（按目录 version）和入口显式调用的 `invalidate()` 完成（见
+   * `lib/adapter.mjs`），不需要重建 adapter，更不能再注册一次 provider。
    */
   const buildAdapter = () => createPenguinAdapter({
     resolveApiKey: async () => resolveKey(),
@@ -93,24 +93,38 @@ export function apply(ctx, config) {
     catalog,
   })
 
-  let penguin = buildAdapter()
+  const penguin = buildAdapter()
   let releaseAdapter = ctx.llm.registerAdapter([PROVIDER_ID], penguin.adapter)
 
   /**
-   * 目录或开关变化后让宿主重读模型目录：先换 adapter（请求路由），再发
+   * 目录变化后让宿主重读模型目录：重建目录快照（请求路由），再发
    * `llm/models-updated`（选择器）。
+   *
+   * **不重建也不重新注册 adapter**：`PiAiAdapter` 的快照按 profiles 身份记忆，
+   * 而本 adapter 的 `profiles()` 发现目录 version 变了就换一份新 Map（见
+   * `lib/adapter.mjs`），`listModels` / `resolveModel` 也每次直读目录。重新注册
+   * 走不通：`llm.registerAdapter` 只把「本次调用自己持有的 provider」算作可重复，
+   * 同名 provider 已在 `adapters` 里就会抛 `DUPLICATE_ADAPTER`（dsh-llm 0.3 的
+   * `prepareRoutes`），所以「先注册新的再释放旧的」永远注册不上，目录也再不会生效。
    */
   const notifyModelsChanged = () => {
-    const next = buildAdapter()
-    const previousRelease = releaseAdapter
-    // 先注销再注册：宿主不允许同一路由重复注册；中间的空窗只在目录刷新的一瞬间。
     try {
-      previousRelease()
+      penguin.invalidate()
     } catch (error) {
-      ctx.logger?.warn?.('dsh-penguin-connect: 旧 adapter 注销失败', error)
+      // 目录快照重建失败不能让卡片路由 500：留着旧快照继续服务。
+      ctx.logger?.warn?.('dsh-penguin-connect: 目录快照重建失败', error)
     }
-    penguin = next
-    releaseAdapter = ctx.llm.registerAdapter([PROVIDER_ID], next.adapter)
+    ctx.emit?.('llm/models-updated', PROVIDER_ID)
+  }
+
+  /**
+   * 模型开关变化：只让选择器重读，不重建 adapter。
+   *
+   * `listModels` / `resolveModel` 每次都从目录快照与禁用清单现算，勾选不影响
+   * provider 的模型表；为一个复选框注销再注册 provider 是纯开销，还会把正在跑的
+   * 请求暴露在注册空窗里。
+   */
+  const notifySelectionChanged = () => {
     ctx.emit?.('llm/models-updated', PROVIDER_ID)
   }
 
@@ -145,6 +159,7 @@ export function apply(ctx, config) {
       apiKeyEnv,
       catalog,
       onModelsChanged: notifyModelsChanged,
+      onSelectionChanged: notifySelectionChanged,
     })
   })
 

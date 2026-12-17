@@ -227,7 +227,7 @@ const REMOTE_MODELS = [
 
 test('status：契约字段齐全（plugin-file / maskedKey / session / disabled / 计数）', async (t) => {
   temporaryHome(t)
-  await import('../lib/auth.mjs').then(({ writePluginApiKey }) => writePluginApiKey('ep_8tpaF0rBXzzz'))
+  await import('../lib/auth.mjs').then(({ writePluginApiKey }) => writePluginApiKey('ep_testpref01zzz'))
   await writeSessionCookie(
     `${Buffer.from('{"alg":"HS256"}').toString('base64url')}.${Buffer.from('{"exp":1800000000}').toString('base64url')}.sig`,
   )
@@ -244,7 +244,7 @@ test('status：契约字段齐全（plugin-file / maskedKey / session / disabled
   assert.deepEqual(body.credential, {
     configured: true,
     source: 'plugin-file',
-    maskedKey: 'ep_8tpa…',
+    maskedKey: 'ep_test…',
   })
   assert.equal(body.session.configured, true)
   assert.equal(body.session.expiresAt, 1_800_000_000_000)
@@ -277,8 +277,8 @@ test('enabled-models：GET 形状与 codearts 一致；POST 白名单转换成�
   const initial = await call(handler, makeReq({ method: 'GET' }))
   assert.equal(initial.status, 200)
   assert.deepEqual(initial.body.selection.choices, [
-    { id: 'deepseek-flash', name: 'DeepSeek Flash', enabled: true },
-    { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro', enabled: true },
+    { id: 'deepseek-flash', name: 'DeepSeek V4.1 Flash', enabled: true },
+    { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro 0813', enabled: true },
   ])
   assert.equal(initial.body.selection.restricted, false)
   assert.equal(initial.body.selection.writable, true)
@@ -409,23 +409,23 @@ test('key：保存前用 /models 验证，成功后落 0600 文件并回状态�
   temporaryHome(t)
   const fetchImpl = fakeFetch({ 'GET /api/v1/models': () => okJson({ data: [{ id: 'deepseek-flash' }] }) })
   // 与入口一致：目录刷新的凭证解析走同一份 key 来源，保存后重拉用的是新 key。
-  const catalog = makeCatalog(fetchImpl, async () => 'ep_8tpaF0rBXzzz')
+  const catalog = makeCatalog(fetchImpl, async () => 'ep_testpref01zzz')
   const notified = []
   const handler = createKeyHandler(deps({ fetchImpl, catalog, onModelsChanged: () => notified.push(true) }))
 
   const saved = await call(handler, makeReq({
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: { apiKey: '  ep_8tpaF0rBXzzz  ' },
+    body: { apiKey: '  ep_testpref01zzz  ' },
   }))
   assert.equal(saved.status, 200)
   assert.equal(saved.body.ok, true)
   assert.equal(saved.body.status.credential.source, 'plugin-file')
-  assert.equal(saved.body.status.credential.maskedKey, 'ep_8tpa…')
+  assert.equal(saved.body.status.credential.maskedKey, 'ep_test…')
   // 两跳上游：保存前验证（免费的 /models）+ 存完立刻重拉目录。
   assert.equal(fetchImpl.calls.length, 2)
-  assert.equal(fetchImpl.calls[0].init.headers.authorization, 'Bearer ep_8tpaF0rBXzzz')
-  assert.equal(fetchImpl.calls[1].init.headers.authorization, 'Bearer ep_8tpaF0rBXzzz')
+  assert.equal(fetchImpl.calls[0].init.headers.authorization, 'Bearer ep_testpref01zzz')
+  assert.equal(fetchImpl.calls[1].init.headers.authorization, 'Bearer ep_testpref01zzz')
   // 新 key 拿到了远端目录 → 通知宿主重读选择器。
   assert.equal(notified.length, 1)
   assert.equal(saved.body.status.catalogSource, 'remote')
@@ -574,8 +574,8 @@ test('account：只接受本机同源，成功时透出账户契约', async (t) 
   temporaryHome(t)
   const fetchImpl = fakeFetch({
     '/api/session': () => okJson({ user: { username: '2239058652', membershipTier: 'standard' } }),
-    '/api/me/balance': () => okJson({ accountUnits: '54960449536000' }),
-    '/api/me/overview': () => okJson({ dailyStats: [], apiKeys: [{ keyPrefix: 'ep_8tpaF0rBX' }] }),
+    '/api/me/balance': () => okJson({ accountUnits: '12345678900000' }),
+    '/api/me/overview': () => okJson({ dailyStats: [], apiKeys: [{ keyPrefix: 'ep_testpref01' }] }),
   })
   const accountReader = createAccountReader({ readCookie: () => 'relay_session=abc', fetchImpl })
   const handler = createAccountHandler({ accountReader })
@@ -587,8 +587,8 @@ test('account：只接受本机同源，成功时透出账户契约', async (t) 
   assert.equal(result.status, 200)
   assert.equal(result.body.configured, true)
   assert.deepEqual(result.body.user, { username: '2239058652', membershipTier: 'standard' })
-  assert.equal(result.body.balanceCNY, 54.960449536)
-  assert.deepEqual(result.body.apiKeyPrefixes, ['ep_8tpaF0rBX'])
+  assert.equal(result.body.balanceCNY, 12.3456789)
+  assert.deepEqual(result.body.apiKeyPrefixes, ['ep_testpref01'])
   assert.equal(typeof result.body.asOf, 'number')
 })
 
@@ -612,6 +612,40 @@ test('models：刷新按钮强制拉远端目录，返回来源/时间/条目', 
   // 目录没变时再点一次刷新：不重复通知宿主。
   await call(handler, makeReq({ method: 'POST' }))
   assert.equal(notified.length, 1)
+})
+
+test('models / status：跨域与 DNS-rebinding 的 Host 被拒', async (t) => {
+  temporaryHome(t)
+  const fetchImpl = fakeFetch({ 'GET /api/v1/models': () => okJson({ data: REMOTE_MODELS }) })
+  const models = createModelsHandler(deps({ fetchImpl, catalog: makeCatalog(fetchImpl) }))
+
+  const crossOrigin = await call(models, makeReq({ method: 'POST', headers: { origin: 'https://evil.example' } }))
+  assert.equal(crossOrigin.status, 403)
+  const rebound = await call(models, makeReq({ method: 'POST', headers: { host: 'evil.example:3080', origin: 'http://evil.example:3080' } }))
+  assert.equal(rebound.status, 403)
+  assert.equal(fetchImpl.calls.length, 0, '被拒的刷新不能打上游')
+
+  const status = createStatusHandler(deps({ fetchImpl }))
+  const denied = await call(status, makeReq({ method: 'GET', headers: { origin: 'https://evil.example' } }))
+  assert.equal(denied.status, 403)
+})
+
+test('enabled-models：只通知选择器（onSelectionChanged），不重建 adapter', async (t) => {
+  temporaryHome(t)
+  const selection = []
+  const rebuilt = []
+  const handler = createEnabledModelsHandler(deps({
+    onSelectionChanged: () => selection.push(true),
+    onModelsChanged: () => rebuilt.push(true),
+  }))
+  const saved = await call(handler, makeReq({
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: { enabledModels: ['deepseek-flash'] },
+  }))
+  assert.equal(saved.status, 200)
+  assert.equal(selection.length, 1)
+  assert.equal(rebuilt.length, 0)
 })
 
 test('models：远端失败时回退兜底目录，并把原因回给卡片', async (t) => {

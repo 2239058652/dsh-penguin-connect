@@ -241,7 +241,7 @@ test('弹窗渲染读数：账户 / 余额 / 今日花费 / 模型 / key 掩码 
   const now = Date.now()
   setResponder(path => (path === '/api/penguin/status'
     ? {
-      credential: { configured: true, maskedKey: 'ep_8tpa…' },
+      credential: { configured: true, maskedKey: 'ep_test…' },
       session: { configured: true, expiresAt: now + 3_600_000, savedAt: now },
       models: [{ id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen' }],
     }
@@ -277,7 +277,7 @@ test('弹窗渲染读数：账户 / 余额 / 今日花费 / 模型 / key 掩码 
   assert.match(text, /0\.83/)
   assert.match(text, /\b40\b/)
   assert.match(text, /Gemini 4 Hydrogen/)
-  assert.match(text, /ep_8tpa…/)
+  assert.match(text, /ep_test…/)
   assert.match(text, /剩余 59 分/)
 })
 

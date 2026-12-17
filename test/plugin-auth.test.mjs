@@ -120,7 +120,7 @@ test('未配置时 describeCredential 给出 none 与空 maskedKey', (t) => {
 
 test('打码前缀：前 7 位 + 省略号，短 key 不越界', (t) => {
   temporaryHome(t)
-  assert.equal(maskApiKey('ep_8tpaF0rBXabcdef'), 'ep_8tpa…')
+  assert.equal(maskApiKey('ep_testpref01abcdef'), 'ep_test…')
   assert.equal(maskApiKey('ep_'), 'ep_…')
   assert.equal(maskApiKey(''), '')
   assert.equal(maskApiKey(undefined), '')
