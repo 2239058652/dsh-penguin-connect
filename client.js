@@ -80,8 +80,8 @@ window.__ModuleLoader__.load({
     }
     const button = (primary) => ({
       border: `1px solid ${primary ? 'transparent' : C.border}`,
-      background: primary ? C.brand : 'transparent',
-      color: primary ? '#fff' : C.text,
+      background: primary ? 'var(--dsw-alias-button-primary-fill, #2563eb)' : 'transparent',
+      color: primary ? 'var(--dsw-alias-label-primary-foreground, #fff)' : C.text,
       borderRadius: 6,
       padding: '5px 12px',
       fontSize: 12,
